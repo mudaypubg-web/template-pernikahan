@@ -1,2 +1,0 @@
-# template-pernikahan
-Undangan Pernikahan
