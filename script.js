@@ -12,7 +12,7 @@
   const invitation = $('#invitation');
   const envelope = $('#envelope');
   const openButton = $('#openInvitation');
-  const video = $('#heroVideo');
+  const heroBackground = $('#heroVideo');
   const music = $('#weddingMusic');
   const musicControl = $('#musicControl');
   const musicToggle = $('#musicToggle');
@@ -100,7 +100,6 @@
       document.body.classList.remove('is-locked');
       invitation.setAttribute('aria-hidden', 'false');
       musicControl.classList.add('visible');
-      video.play().catch(() => {});
       // Browser biasanya mensyaratkan interaksi pengguna sebelum audio diputar.
       music.play().then(updateMusicState).catch(() => updateMusicState());
       setTimeout(() => opening.remove(), 1200);
@@ -152,7 +151,7 @@
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
-      if (window.scrollY < window.innerHeight) video.style.transform = `scale(1.04) translateY(${window.scrollY * 0.12}px)`;
+      if (window.scrollY < window.innerHeight) heroBackground.style.transform = `scale(1.04) translateY(${window.scrollY * 0.12}px)`;
       ticking = false;
     });
   }, { passive: true });
@@ -174,13 +173,14 @@
   setInterval(createPetal, 850);
 
   // Galeri lightbox dengan tombol next/previous dan swipe di layar sentuh.
-  const galleryItems = $$('.gallery-item:not(.gallery-duplicate)');
+  const galleryItems = $$('.gallery-sequence:not(.gallery-duplicate) .gallery-item');
+  const allGalleryItems = $$('.gallery-sequence .gallery-item');
   const lightbox = $('#lightbox');
   const lightboxImage = $('#lightboxImage');
   let activeImage = 0;
   function showImage(index) {
     activeImage = (index + galleryItems.length) % galleryItems.length;
-    lightboxImage.src = galleryItems[activeImage].dataset.full;
+    lightboxImage.src = galleryItems[activeImage].querySelector('img').src;
     lightbox.classList.add('open');
     lightbox.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -190,7 +190,9 @@
     lightbox.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
   }
-  galleryItems.forEach((item, index) => item.addEventListener('click', () => showImage(index)));
+  allGalleryItems.forEach((item, index) => {
+    item.addEventListener('click', () => showImage(index % galleryItems.length));
+  });
   $('#lightboxClose').addEventListener('click', closeLightbox);
   $('#lightboxPrev').addEventListener('click', () => showImage(activeImage - 1));
   $('#lightboxNext').addEventListener('click', () => showImage(activeImage + 1));
