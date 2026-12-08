@@ -46,7 +46,7 @@
       const name = document.createElement('strong');
       name.textContent = entry.name;
       const attendance = document.createElement('span');
-      attendance.textContent = entry.attendance;
+      attendance.textContent = `${entry.attendance} · ${entry.guest_count}`;
       heading.append(name, attendance);
       item.append(heading);
 
@@ -69,11 +69,11 @@
   async function loadGuestbook() {
     if (!isGuestbookConfigured) {
       guestbookStatus.textContent = 'Daftar ucapan belum terhubung. Pengelola perlu mengatur koneksi Supabase.';
-      return;
+      return false;
     }
 
     try {
-      const response = await fetch(`${guestbookEndpoint}?select=name,attendance,thanks,prayer&order=created_at.desc&limit=50`, {
+      const response = await fetch(`${guestbookEndpoint}?select=name,attendance,guest_count,thanks,prayer&order=created_at.desc&limit=50`, {
         headers: guestbookHeaders()
       });
       if (!response.ok) throw new Error(`Supabase membaca ucapan: ${response.status}`);
@@ -82,9 +82,11 @@
       guestbookStatus.textContent = entries.length
         ? `Menampilkan ${entries.length} ucapan terbaru.`
         : 'Belum ada ucapan. Jadilah yang pertama.';
+      return true;
     } catch (error) {
       console.error(error);
       guestbookStatus.textContent = 'Ucapan belum dapat dimuat. Silakan coba muat ulang halaman.';
+      return false;
     }
   }
 
@@ -210,9 +212,7 @@
     if (Math.abs(delta) > 45) showImage(activeImage + (delta < 0 ? 1 : -1));
   }, { passive: true });
 
-  // RSVP diarahkan ke WhatsApp. Ganti nomor di bawah bila diperlukan.
-  const whatsappNumber = '6285721279319';
-  $('#rsvpForm').addEventListener('submit', e => {
+  $('#rsvpForm').addEventListener('submit', async e => {
     e.preventDefault();
     const name = $('#rsvpName').value.trim().replace(/[\r\n\t]+/g, ' ');
     const attendance = $('#attendance').value;
@@ -223,51 +223,37 @@
     const form = $('#rsvpForm');
     const consent = $('#guestbookConsent');
     if (!consent.checked) {
-      guestbookStatus.textContent = 'Mohon setujui publikasi nama, status kehadiran, dan ucapan sebelum mengirim RSVP.';
+      guestbookStatus.textContent = 'Mohon setujui publikasi nama, status kehadiran, jumlah tamu, ucapan, dan doa sebelum mengirim RSVP.';
       consent.focus();
       return;
     }
-    const message = [
-      "Assalamu'alaikum,",
-      '',
-      'Konfirmasi Kehadiran',
-      `Nama: ${name.replace(/[\r\n\t]+/g, ' ')}`,
-      `Kehadiran: ${attendance}`,
-      `Jumlah tamu: ${count}`,
-      '',
-      `Ucapan terima kasih: ${thanks || '-'}`,
-      '',
-      `Doa dan harapan: ${prayer || '-'}`,
-      '',
-      'Terima kasih atas undangannya.',
-      'Sari & Hamudi'
-    ].join('\n');
-    const whatsappUrl = new URL(`https://wa.me/${whatsappNumber}`);
-    whatsappUrl.searchParams.set('text', message);
-    window.open(whatsappUrl.href, '_blank', 'noopener,noreferrer');
 
     if (!isGuestbookConfigured) {
-      guestbookStatus.textContent = 'RSVP dibuka di WhatsApp, tetapi ucapan belum tersimpan karena koneksi Supabase belum diatur.';
+      guestbookStatus.textContent = 'RSVP belum terkirim karena koneksi daftar ucapan belum diatur. Silakan hubungi pengelola.';
       return;
     }
 
     const submitButton = $('button[type="submit"]', form);
     submitButton.disabled = true;
-    guestbookStatus.textContent = 'Mengirim RSVP dan menyimpan ucapan...';
-    fetch(guestbookEndpoint, {
-      method: 'POST',
-      headers: { ...guestbookHeaders(), Prefer: 'return=minimal' },
-      body: JSON.stringify({ name, attendance, thanks, prayer })
-    }).then(response => {
+    guestbookStatus.textContent = 'Mengirim konfirmasi...';
+    try {
+      const response = await fetch(guestbookEndpoint, {
+        method: 'POST',
+        headers: { ...guestbookHeaders(), Prefer: 'return=minimal' },
+        body: JSON.stringify({ name, attendance, guest_count: count, thanks, prayer })
+      });
       if (!response.ok) throw new Error(`Supabase menyimpan ucapan: ${response.status}`);
-      guestbookStatus.textContent = 'RSVP dibuka di WhatsApp dan ucapan berhasil ditampilkan untuk tamu lain.';
       form.reset();
-      return loadGuestbook();
-    }).catch(error => {
+      const loaded = await loadGuestbook();
+      guestbookStatus.textContent = loaded
+        ? 'Konfirmasi berhasil dikirim. Isian Anda sudah tampil di bagian Ucapan & Doa.'
+        : 'Konfirmasi berhasil disimpan, tetapi daftar ucapan belum dapat dimuat. Silakan muat ulang halaman.';
+      if (loaded) $('#ucapan').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
       console.error(error);
-      guestbookStatus.textContent = 'WhatsApp sudah dibuka, tetapi ucapan gagal disimpan. Periksa koneksi lalu coba kirim RSVP kembali.';
-    }).finally(() => {
+      guestbookStatus.textContent = 'Konfirmasi gagal dikirim. Periksa koneksi lalu coba lagi.';
+    } finally {
       submitButton.disabled = false;
-    });
+    }
   });
 })();
